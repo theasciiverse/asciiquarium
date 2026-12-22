@@ -10,7 +10,9 @@
 #
 # Tags look like v1.1-av.1: upstream's version, then our packaging release.
 # Linux builds are fully static (Alpine); macOS builds both architectures on
-# one runner against the system's ncurses. No Windows build yet.
+# one runner against the system's ncurses.
+# Windows x64 and ARM64: asciiverse/build-windows.sh in MSYS2
+# with clang, against PDCurses, statically (PATCHES.md, "Windows").
 
 name: release
 
@@ -78,7 +80,9 @@ jobs:
         include:
           - { target: x86_64-apple-darwin, arch: x86_64 }
           - { target: aarch64-apple-darwin, arch: arm64 }
-    runs-on: macos-15
+    # Intel runner for both: the arm64 ones were often not available,
+    # and the build crosses to either architecture there
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -103,8 +107,52 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025, sys: UCRT64, pkg: mingw-w64-ucrt-x86_64, extra: mingw-w64-ucrt-x86_64-binutils }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm, sys: CLANGARM64, pkg: mingw-w64-clang-aarch64, extra: '' }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # LF line endings, as in the repository (patches and scripts)
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: false
+          # binutils for strip, ar and objdump in UCRT64; CLANGARM64's clang
+          # brings LLVM's under those names
+          install: git make zip ${{ matrix.pkg }}-clang ${{ matrix.extra }}
+
+      - name: Build
+        run: |
+          CC=clang sh asciiverse/build-windows.sh
+          for e in stage-win/*.exe; do
+            echo "$e:"; objdump -p "$e" | sed -n 's/^[[:space:]]*DLL Name: /  /p'
+          done
+
+      - name: Package for av
+        run: |
+          mkdir -p dist
+          (cd stage-win && zip -qr "../dist/asciiquarium-${{ matrix.target }}.zip" .)
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

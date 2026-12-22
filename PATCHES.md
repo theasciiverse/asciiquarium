@@ -51,3 +51,24 @@ Everything you see, on purpose:
 `sh asciiverse/build.sh` (needs a C compiler and ncurses; no Perl). To
 regenerate the art from the original: `perl tools/extract-art.pl
 asciiquarium > src/art.h`.
+
+## Windows
+
+Windows x64 (`x86_64-pc-windows-gnu`) and ARM64 (`aarch64-pc-windows-gnu`),
+added 2026-12-22, built by `asciiverse/build-windows.sh` in MSYS2 with clang
+(UCRT64 on `windows-2025`, CLANGARM64 on `windows-11-arm`) and zipped with
+the program at the top. It draws in the Windows console through PDCurses
+3.9 (`asciiverse/win-pdcurses.sh`, pinned by its commit, linked in
+statically, so the program needs only Windows' own DLLs). Packaging files:
+
+- `asciiverse/win-compat.h`, included before every file: what the code
+  needs from POSIX and MinGW's C library does not have (`mkdir()` with a
+  mode, `drand48()`, `srandom()`, signal numbers Windows lacks, user ids).
+- `asciiverse/win/`: stand-ins for Unix-only headers (`pwd.h` answers with
+  the Windows user, `netinet/in.h` gives the byte-order calls).
+- `asciiverse/win-curses/`: PDCurses' `curses.h` with ncurses' names
+  (`<ncurses.h>`, a real `getch()`, `ESCDELAY`).
+
+Changes for it:
+
+None to the game's code.
